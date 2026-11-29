@@ -1,0 +1,54 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+dist/
+build/
+.venv/
+venv/
+.env/
+.Python
+
+# .NET / NuGet generated outputs
+bin/
+obj/
+*.user
+*.suo
+project.lock.json
+artifacts/
+
+# Test / coverage
+.coverage
+.coverage.*
+htmlcov/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Tooling / IDE
+.idea/
+.vscode/
+*.swp
+.DS_Store
+
+# Local scan outputs (repo root only — do not ignore src/devsecops_toolkit/reports/)
+relatorios/
+/reports/
+/demo-output/
+*.sarif
+.scannerwork/
+
+# Secrets / env
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# OS
+Thumbs.db
+
+/reports-smoke/
+/reports-smoke2/

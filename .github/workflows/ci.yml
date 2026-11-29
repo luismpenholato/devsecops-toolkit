@@ -1,0 +1,81 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+      - develop
+  pull_request:
+    branches:
+      - main
+      - develop
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Validate package
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install package (editable + dev)
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+
+      - name: Lint
+        run: ruff check src tests
+
+      - name: Unit tests
+        run: pytest -q tests/unit
+
+      - name: Integration tests (fixtures / optional scanners)
+        run: pytest -q tests/integration
+
+      - name: Build wheel / sdist
+        run: |
+          pip install build
+          python -m build
+
+      - name: Install from wheel and smoke CLI
+        run: |
+          set -euo pipefail
+          pip install dist/*.whl
+          python -c "from devsecops_toolkit.reports import write_reports; from importlib.resources import files; assert files('devsecops_toolkit.policy').joinpath('default_policy.yml').is_file()"
+          devsecops-toolkit --version
+          devsecops-toolkit doctor
+          devsecops-toolkit detect --path examples/sample-targets/dotnet-angular
+          OUT="$(mktemp -d)"
+          # Packaging smoke verifies the wheel can run and emit artifacts even when
+          # optional scanners are missing or return operational errors (exit 2).
+          set +e
+          devsecops-toolkit scan \
+            --path examples/sample-targets/dotnet-angular \
+            --output "$OUT" \
+            --project-id sample-dotnet-angular \
+            --branch main
+          SCAN_EXIT=$?
+          set -e
+          echo "scan_exit=${SCAN_EXIT}"
+          test -f "$OUT/report.json"
+          test -f "$OUT/summary.md"
+          test -f "$OUT/dashboard.html"
+          python -c "from importlib.resources import files; assert files('devsecops_toolkit.reports').joinpath('templates/dashboard.html').is_file()"
+          case "${SCAN_EXIT}" in
+            0|1|2) ;;
+            *) echo "unexpected scan exit: ${SCAN_EXIT}" >&2; exit 1 ;;
+          esac

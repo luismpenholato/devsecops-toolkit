@@ -1,0 +1,19 @@
+version: 1
+mode: enforce
+categories:
+  - code
+  - dependencies
+  - secrets
+  - dockerfile
+  - infrastructure
+block_severity: high
+required_scanners:
+  - gitleaks
+scanner_timeout_seconds: 300
+allow_incomplete_required: false
+exceptions:
+  # Example only — replace with a real accepted risk.
+  # - rule_id: DL3008
+  #   tool: hadolint
+  #   justification: base image pin tracked in ticket ABC-123
+  #   expires_on: "2099-01-01"

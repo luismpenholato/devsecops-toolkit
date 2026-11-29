@@ -1,0 +1,103 @@
+# Example consumer workflow (copy into another repository).
+# Application and toolkit are sibling folders — scan only ./app.
+name: Security scan (consumer example)
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout application
+        uses: actions/checkout@v4
+        with:
+          path: app
+
+      - name: Checkout toolkit (pinned)
+        uses: actions/checkout@v4
+        with:
+          repository: OWNER/devsecops-toolkit
+          ref: v0.2.0
+          path: toolkit
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install toolkit
+        run: pip install ./toolkit
+
+      - name: Install baseline scanners (pinned)
+        run: |
+          python -m pip install --upgrade pip
+          pip install "bandit==1.7.10"
+          curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.21.2/gitleaks_8.21.2_linux_x64.tar.gz \
+            | tar -xz -C /usr/local/bin gitleaks
+
+      - name: Doctor
+        run: devsecops-toolkit doctor
+
+      - name: Detect (application only)
+        run: devsecops-toolkit detect --path ./app
+
+      - name: Scan (application only)
+        id: scan
+        env:
+          TARGET_BRANCH: ${{ github.head_ref || github.ref_name }}
+        run: |
+          set +e
+          devsecops-toolkit scan \
+            --path ./app \
+            --output ./security-reports \
+            --project-id "${{ github.event.repository.name }}" \
+            --repository "${{ github.repository }}" \
+            --branch "$TARGET_BRANCH" \
+            --policy ./toolkit/examples/policies/report.yml
+          echo "scan_exit=$?" >> "$GITHUB_OUTPUT"
+
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: security-reports
+          path: |
+            security-reports/report.json
+            security-reports/summary.md
+            security-reports/dashboard.html
+          if-no-files-found: ignore
+
+      - name: Publish summary
+        if: always()
+        run: |
+          if [ -f security-reports/summary.md ]; then
+            cat security-reports/summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+          echo "Scan exit code: ${{ steps.scan.outputs.scan_exit }}" >> "$GITHUB_STEP_SUMMARY"
+
+      # Optional: only on trusted refs. Never expose DEFECTDOJO_API_TOKEN to untrusted PR code.
+      - name: Sync DefectDojo (trusted refs only)
+        if: ${{ always() && github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch && vars.ENABLE_DEFECTDOJO_SYNC == 'true' }}
+        env:
+          DEFECTDOJO_API_TOKEN: ${{ secrets.DEFECTDOJO_API_TOKEN }}
+        run: |
+          if [ ! -f security-reports/report.json ]; then
+            echo "No report.json — skipping DefectDojo sync"
+            exit 0
+          fi
+          devsecops-toolkit defectdojo sync \
+            --report ./security-reports/report.json \
+            --config ./app/.devsecops/dojo.yml \
+            --export-output ./security-reports/dojo-generic.json
+
+      - name: Fail job if scan policy/ops failed
+        if: always()
+        run: |
+          code="${{ steps.scan.outputs.scan_exit }}"
+          echo "Preserving scan decision exit code: $code"
+          exit "${code:-2}"

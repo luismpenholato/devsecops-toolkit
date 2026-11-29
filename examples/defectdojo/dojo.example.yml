@@ -1,0 +1,17 @@
+# Example DefectDojo sync config (no secrets).
+# Copy to your pipeline repo and set real Product / Engagement / Test IDs.
+# Token must come from DEFECTDOJO_API_TOKEN (env / pipeline secret), never from this file.
+
+base_url: http://localhost:8080
+token_env: DEFECTDOJO_API_TOKEN
+project_id: orders-api
+branch: main
+product_id: 1
+engagement_id: 1
+# Omit test_id on first import. After the first successful sync, set the returned Test id
+# so later runs reimport into the same Test (API / frontend / branch scopes stay isolated).
+# test_id: 12
+scan_type: Generic Findings Import
+# Keep false unless the report has complete comparable coverage for this exact Test scope.
+close_old_findings: false
+timeout_seconds: 60

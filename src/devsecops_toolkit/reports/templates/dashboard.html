@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>DevSecOps Toolkit Dashboard</title>
+  <style>
+    :root {
+      --bg: #f4f6f8;
+      --panel: #ffffff;
+      --ink: #1f2933;
+      --muted: #52606d;
+      --line: #d9e2ec;
+      --accent: #0b6e4f;
+      --danger: #9b1c1c;
+      --warn: #b44d12;
+      --info: #243b53;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", Tahoma, sans-serif;
+      color: var(--ink);
+      background: linear-gradient(180deg, #e8eef5 0%, var(--bg) 220px);
+    }
+    header {
+      padding: 1.25rem 1.5rem 0.5rem;
+    }
+    h1 { margin: 0 0 0.25rem; font-size: 1.6rem; }
+    .sub { color: var(--muted); margin: 0; }
+    .layout { padding: 1rem 1.5rem 2rem; display: grid; gap: 1rem; }
+    .controls, .cards, .panel {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 1rem;
+    }
+    .controls { display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+    label { display: grid; gap: 0.35rem; font-size: 0.85rem; color: var(--muted); }
+    select, input[type="search"] {
+      width: 100%;
+      padding: 0.55rem 0.65rem;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      font: inherit;
+      color: var(--ink);
+      background: #fff;
+    }
+    .cards { display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+    .card strong { display: block; font-size: 1.4rem; }
+    .card span { color: var(--muted); font-size: 0.85rem; }
+    .banner {
+      border-left: 4px solid var(--warn);
+      background: #fff7ed;
+      color: #7c2d12;
+      padding: 0.85rem 1rem;
+      border-radius: 8px;
+      display: none;
+    }
+    .banner.show { display: block; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+    th, td { text-align: left; padding: 0.55rem 0.4rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+    th { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.03em; color: var(--muted); }
+    tr { cursor: pointer; }
+    tr:hover { background: #f8fafc; }
+    tr.active { background: #eef8f3; }
+    .sev {
+      display: inline-block;
+      min-width: 4.5rem;
+      text-align: center;
+      border-radius: 999px;
+      padding: 0.1rem 0.45rem;
+      font-size: 0.75rem;
+      font-weight: 600;
+      text-transform: uppercase;
+    }
+    .sev-critical, .sev-high { background: #fee2e2; color: var(--danger); }
+    .sev-medium { background: #ffedd5; color: var(--warn); }
+    .sev-low, .sev-info { background: #e0f2fe; color: #075985; }
+    .sev-unknown { background: #e2e8f0; color: var(--info); }
+    .detail pre, .mono {
+      font-family: Consolas, "Courier New", monospace;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .muted { color: var(--muted); }
+    .grid-2 { display: grid; gap: 1rem; grid-template-columns: 1.6fr 1fr; }
+    @media (max-width: 960px) { .grid-2 { grid-template-columns: 1fr; } }
+    ul { margin: 0.35rem 0 0; padding-left: 1.1rem; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>DevSecOps Toolkit Dashboard</h1>
+    <p class="sub">Offline static artifact — filters and comparison run entirely in this file.</p>
+  </header>
+  <main class="layout">
+    <section class="panel" id="overview" hidden></section>
+    <section class="controls" id="controls"></section>
+    <div id="incompleteBanner" class="banner"></div>
+    <section class="cards" id="cards"></section>
+    <section class="grid-2">
+      <section class="panel">
+        <h2>Findings</h2>
+        <div style="margin: 0.5rem 0 0.75rem;">
+          <input id="search" type="search" placeholder="Search title, rule, path, package…" />
+        </div>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr>
+                <th>Severity</th>
+                <th>Title / Rule</th>
+                <th>Scanner</th>
+                <th>Location</th>
+                <th>Component</th>
+              </tr>
+            </thead>
+            <tbody id="findingsBody"></tbody>
+          </table>
+        </div>
+      </section>
+      <section class="panel detail">
+        <h2>Finding detail</h2>
+        <div id="detail"><p class="muted">Select a finding.</p></div>
+        <h2 style="margin-top:1.25rem;">Coverage</h2>
+        <div id="coverage"></div>
+        <h2 style="margin-top:1.25rem;">Comparison</h2>
+        <div id="comparison"></div>
+      </section>
+    </section>
+  </main>
+  <script id="dashboard-data" type="application/json">__TOOLKIT_DASHBOARD_DATA__</script>
+  <script>
+    (function () {
+      const raw = document.getElementById("dashboard-data").textContent;
+      const data = JSON.parse(raw);
+      const el = {
+        controls: document.getElementById("controls"),
+        cards: document.getElementById("cards"),
+        findingsBody: document.getElementById("findingsBody"),
+        detail: document.getElementById("detail"),
+        coverage: document.getElementById("coverage"),
+        comparison: document.getElementById("comparison"),
+        banner: document.getElementById("incompleteBanner"),
+        search: document.getElementById("search"),
+      };
+      const state = { projectId: null, branch: null, runId: null, selected: 0 };
+
+      function esc(value) {
+        return String(value == null ? "" : value)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;")
+          .replace(/'/g, "&#39;");
+      }
+
+      function runsFor(projectId, branch) {
+        return data.runs.filter(function (r) {
+          return (!projectId || r.projectId === projectId) && (!branch || r.branch === branch);
+        });
+      }
+
+      function currentRun() {
+        return data.runs.find(function (r) { return r.id === state.runId; }) || data.runs[0];
+      }
+
+      function initDefaults() {
+        const first = data.runs.slice().sort((a, b) => String(b.generatedAt).localeCompare(String(a.generatedAt)))[0];
+        state.projectId = first.projectId;
+        state.branch = first.branch;
+        state.runId = first.id;
+      }
+
+      function renderControls() {
+        const projects = Array.from(new Set(data.runs.map(function (r) { return r.projectId; }))).sort();
+        const branches = Array.from(new Set(runsFor(state.projectId, null).map(function (r) { return r.branch; }))).sort();
+        const runs = runsFor(state.projectId, state.branch)
+          .slice()
+          .sort(function (a, b) { return String(b.generatedAt).localeCompare(String(a.generatedAt)); });
+        if (!runs.some(function (r) { return r.id === state.runId; }) && runs[0]) {
+          state.runId = runs[0].id;
+        }
+        el.controls.innerHTML =
+          '<label>Project<select id="projectSelect">' +
+          projects.map(function (p) {
+            return '<option value="' + esc(p) + '"' + (p === state.projectId ? " selected" : "") + ">" + esc(p) + "</option>";
+          }).join("") +
+          "</select></label>" +
+          '<label>Branch<select id="branchSelect">' +
+          branches.map(function (b) {
+            return '<option value="' + esc(b) + '"' + (b === state.branch ? " selected" : "") + ">" + esc(b) + "</option>";
+          }).join("") +
+          "</select></label>" +
+          '<label>Execution<select id="runSelect">' +
+          runs.map(function (r) {
+            const label = (r.generatedAt || "n/a") + " · " + (r.commit || "n/a").slice(0, 12);
+            return '<option value="' + esc(r.id) + '"' + (r.id === state.runId ? " selected" : "") + ">" + esc(label) + "</option>";
+          }).join("") +
+          "</select></label>" +
+          '<label>Severity<select id="sevSelect"><option value="">All</option><option>critical</option><option>high</option><option>medium</option><option>low</option><option>info</option><option>unknown</option></select></label>' +
+          '<label>Scanner<select id="scannerSelect"><option value="">All</option></select></label>' +
+          '<label>Category<select id="categorySelect"><option value="">All</option></select></label>';
+
+        const scanners = Array.from(new Set((currentRun().findings || []).map(function (f) { return f.tool; }).filter(Boolean))).sort();
+        const cats = Array.from(new Set((currentRun().findings || []).map(function (f) { return f.category; }).filter(Boolean))).sort();
+        const scannerSelect = document.getElementById("scannerSelect");
+        const categorySelect = document.getElementById("categorySelect");
+        scanners.forEach(function (s) {
+          const o = document.createElement("option"); o.value = s; o.textContent = s; scannerSelect.appendChild(o);
+        });
+        cats.forEach(function (c) {
+          const o = document.createElement("option"); o.value = c; o.textContent = c; categorySelect.appendChild(o);
+        });
+
+        document.getElementById("projectSelect").onchange = function (e) {
+          state.projectId = e.target.value;
+          const nextBranches = Array.from(new Set(runsFor(state.projectId, null).map(function (r) { return r.branch; })));
+          state.branch = nextBranches[0] || null;
+          state.runId = null;
+          renderAll();
+        };
+        document.getElementById("branchSelect").onchange = function (e) {
+          state.branch = e.target.value;
+          state.runId = null;
+          renderAll();
+        };
+        document.getElementById("runSelect").onchange = function (e) {
+          state.runId = e.target.value;
+          renderAll();
+        };
+        ["sevSelect", "scannerSelect", "categorySelect"].forEach(function (id) {
+          document.getElementById(id).onchange = renderFindings;
+        });
+      }
+
+      function filteredFindings() {
+        const run = currentRun();
+        const sev = document.getElementById("sevSelect").value;
+        const scanner = document.getElementById("scannerSelect").value;
+        const category = document.getElementById("categorySelect").value;
+        const q = (el.search.value || "").toLowerCase();
+        return (run.findings || []).filter(function (f) {
+          if (sev && f.severity !== sev) return false;
+          if (scanner && f.tool !== scanner) return false;
+          if (category && f.category !== category) return false;
+          if (!q) return true;
+          const blob = [f.title, f.ruleId, f.path, f.package, f.component, f.message].join(" ").toLowerCase();
+          return blob.indexOf(q) !== -1;
+        });
+      }
+
+      function renderCards() {
+        const run = currentRun();
+        const d = run.decision || {};
+        const s = run.coverageStats || {};
+        const sev = run.severityCounts || {};
+        el.cards.innerHTML =
+          card("Decision", d.outcome || "n/a") +
+          card("Exit", d.exitCode == null ? "n/a" : d.exitCode) +
+          card("Findings", (run.findings || []).length) +
+          card("Completed", (s.completed || 0) + "/" + (s.applicable || 0)) +
+          card("Incomplete", s.incomplete || 0) +
+          card("Critical/High", (sev.critical || 0) + (sev.high || 0)) +
+          card("Medium", sev.medium || 0) +
+          card("Commit", (run.commit || "n/a").toString().slice(0, 12));
+
+        const incomplete = (s.applicable || 0) > 0 && (s.completed || 0) === 0;
+        el.banner.className = "banner" + (incomplete ? " show" : "");
+        el.banner.textContent = incomplete
+          ? "No applicable checks completed. Absence of findings does not mean the project is clean."
+          : "";
+      }
+
+      function card(label, value) {
+        return '<div class="card"><strong>' + esc(value) + "</strong><span>" + esc(label) + "</span></div>";
+      }
+
+      function locationOf(f) {
+        if (f.package) {
+          return f.package + (f.installedVersion ? "@" + f.installedVersion : "");
+        }
+        if (f.path) {
+          return f.path + (f.line != null ? ":" + f.line : "");
+        }
+        return "-";
+      }
+
+      function renderFindings() {
+        const rows = filteredFindings();
+        if (!rows.length) {
+          el.findingsBody.innerHTML = '<tr><td colspan="5" class="muted">No findings for this filter.</td></tr>';
+          el.detail.innerHTML = '<p class="muted">No finding selected.</p>';
+          return;
+        }
+        if (state.selected >= rows.length) state.selected = 0;
+        el.findingsBody.innerHTML = rows.map(function (f, idx) {
+          return '<tr data-idx="' + idx + '" class="' + (idx === state.selected ? "active" : "") + '">' +
+            '<td><span class="sev sev-' + esc(f.severity || "unknown") + '">' + esc(f.severity || "unknown") + "</span></td>" +
+            "<td><div>" + esc(f.title || "-") + '</div><div class="muted mono">' + esc(f.ruleId || "") + "</div></td>" +
+            "<td>" + esc(f.tool || "-") + "</td>" +
+            '<td class="mono">' + esc(locationOf(f)) + "</td>" +
+            "<td>" + esc(f.component || "-") + "</td>" +
+            "</tr>";
+        }).join("");
+        Array.prototype.forEach.call(el.findingsBody.querySelectorAll("tr[data-idx]"), function (tr) {
+          tr.onclick = function () {
+            state.selected = Number(tr.getAttribute("data-idx"));
+            renderFindings();
+          };
+        });
+        renderDetail(rows[state.selected]);
+      }
+
+      function renderDetail(f) {
+        if (!f) {
+          el.detail.innerHTML = '<p class="muted">Select a finding.</p>';
+          return;
+        }
+        const occ = (f.occurrences || []).map(function (o) {
+          const loc = (o.path || "-") + (o.line != null ? ":" + o.line : "");
+          return "<li class=\"mono\">" + esc(loc) + (o.tool ? " (" + esc(o.tool) + ")" : "") + "</li>";
+        }).join("");
+        el.detail.innerHTML =
+          "<p><strong>" + esc(f.title || "-") + "</strong></p>" +
+          '<p class="muted mono">Rule / advisory: ' + esc(f.ruleId || "-") + "</p>" +
+          "<p>Severity: " + esc(f.severity || "-") + " · Scanner: " + esc(f.tool || "-") + " · Category: " + esc(f.category || "-") + "</p>" +
+          "<p>Component: " + esc(f.component || "-") + "</p>" +
+          "<p>Package: " + esc(f.package || "-") + (f.installedVersion ? "@" + esc(f.installedVersion) : "") +
+          (f.fixedVersion ? " → fix " + esc(f.fixedVersion) : "") + "</p>" +
+          "<p>Occurrences:</p><ul>" + (occ || "<li class=\"muted\">n/a</li>") + "</ul>" +
+          "<p>Message</p><pre>" + esc(f.message || "") + "</pre>" +
+          "<p>Remediation</p><pre>" + esc(f.remediation || "No scanner-provided remediation.") + "</pre>";
+      }
+
+      function renderCoverage() {
+        const run = currentRun();
+        const rows = run.coverage || [];
+        if (!rows.length) {
+          el.coverage.innerHTML = '<p class="muted">No coverage rows.</p>';
+          return;
+        }
+        el.coverage.innerHTML = "<table><thead><tr><th>Scanner</th><th>Status</th><th>Notes</th></tr></thead><tbody>" +
+          rows.map(function (r) {
+            return "<tr><td>" + esc(r.scanner) + "</td><td>" + esc(r.status) + "</td><td>" + esc(r.message || "") + "</td></tr>";
+          }).join("") +
+          "</tbody></table>";
+      }
+
+      function renderComparison() {
+        const run = currentRun();
+        const cmp = (data.comparisons || []).find(function (c) { return c.currentId === run.id; });
+        if (!cmp) {
+          el.comparison.innerHTML = '<p class="muted">No comparison data.</p>';
+          return;
+        }
+        let body = "<p>" + esc(cmp.message || cmp.status) + "</p>";
+        if (cmp.status === "comparable") {
+          body += "<ul>" +
+            "<li>Added: " + esc((cmp.added || []).length) + "</li>" +
+            "<li>Removed: " + esc((cmp.removed || []).length) + "</li>" +
+            "<li>Unchanged: " + esc((cmp.unchanged || []).length) + "</li>" +
+            "</ul>";
+        } else if (cmp.status === "incomplete_comparison") {
+          body += '<p class="muted">A missing scanner is marked as not observed in this execution — not as fixed.</p>';
+        }
+        el.comparison.innerHTML = body;
+      }
+
+      function renderAll() {
+        renderControls();
+        renderCards();
+        renderFindings();
+        renderCoverage();
+        renderComparison();
+      }
+
+      el.search.oninput = renderFindings;
+      const latest = new Map();
+      data.runs.slice().sort((a,b) => String(b.generatedAt).localeCompare(String(a.generatedAt))).forEach(run => {
+        if (!latest.has(run.projectId)) latest.set(run.projectId, run);
+      });
+      if (latest.size > 1) {
+        const overview = document.getElementById("overview");
+        overview.hidden = false;
+        overview.innerHTML = "<h2>Latest execution per project</h2><table><thead><tr><th>Project</th><th>Branch</th>"
+          + "<th>Commit</th><th>Decision</th><th>Completed / applicable</th></tr></thead><tbody>"
+          + Array.from(latest.values()).map(run => "<tr><td>" + esc(run.projectId) + "</td><td>"
+            + esc(run.branch) + "</td><td>" + esc(run.commit) + "</td><td>" + esc(run.decision.outcome)
+            + "</td><td>" + esc(run.coverageStats.completed) + "/" + esc(run.coverageStats.applicable)
+            + "</td></tr>").join("") + "</tbody></table>";
+      }
+      initDefaults();
+      renderAll();
+    })();
+  </script>
+</body>
+</html>

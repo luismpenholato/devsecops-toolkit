@@ -1,0 +1,239 @@
+# Reusable Azure Pipelines template.
+# Consumer declares this repository as a GitHub resource with alias "toolkit"
+# (pinned ref) and one or more application repositories as additional resources.
+#
+# Example:
+#   - template: azure-pipelines/templates/scan-repositories.yml@toolkit
+#     parameters:
+#       targets:
+#         - id: orders_api
+#           repository: ordersApi
+#
+# Each target.id must be a unique Azure-valid job name fragment (letters, digits, underscore).
+# Each target.repository is the resources.repositories alias for that application.
+# Pin toolkit and application revisions via resources.repositories[].ref in the consumer YAML.
+
+parameters:
+  - name: targets
+    type: object
+    # [{ id: string, repository: string, projectId?: string, branch?: string }]
+
+  - name: toolkitRepository
+    type: string
+    default: toolkit
+
+  - name: policyPath
+    type: string
+    default: ""
+    # Relative path inside the consuming pipeline repository (self).
+    # Non-empty => checkout self and use that policy file.
+    # Empty => CLI built-in default policy (no --policy flag).
+
+  - name: pythonVersion
+    type: string
+    default: "3.12"
+
+  - name: installBaseScanners
+    type: boolean
+    default: true
+    # Installs a reproducible Linux baseline (Gitleaks + Bandit).
+    # .NET / npm / Semgrep / Trivy / Checkov / Hadolint / pip-audit are NOT included.
+
+  - name: keepScannerOutputs
+    type: boolean
+    default: false
+    # When true, also write sanitized diagnostics under diagnostics/ (not the default publish set).
+
+  - name: syncDefectDojo
+    type: boolean
+    default: false
+    # When true, run defectdojo sync after scan using dojoConfigPath and DEFECTDOJO_API_TOKEN.
+
+  - name: dojoConfigPath
+    type: string
+    default: ""
+    # Relative path inside the consuming pipeline repository (self).
+
+  - name: vmImage
+    type: string
+    default: ubuntu-latest
+
+jobs:
+  - ${{ each target in parameters.targets }}:
+      - job: scan_${{ target.id }}
+        displayName: Scan ${{ target.id }}
+        pool:
+          vmImage: ${{ parameters.vmImage }}
+        steps:
+          - checkout: ${{ parameters.toolkitRepository }}
+            displayName: Checkout toolkit
+            path: toolkit
+            fetchDepth: 1
+
+          - checkout: ${{ target.repository }}
+            displayName: Checkout application ${{ target.id }}
+            path: apps/${{ target.id }}
+
+          - ${{ if or(ne(parameters.policyPath, ''), eq(parameters.syncDefectDojo, true)) }}:
+              - checkout: self
+                displayName: Checkout pipeline repo (policy/dojo config)
+                path: pipeline
+                fetchDepth: 1
+
+          - task: UsePythonVersion@0
+            displayName: Use Python ${{ parameters.pythonVersion }}
+            inputs:
+              versionSpec: ${{ parameters.pythonVersion }}
+
+          - script: |
+              set -euo pipefail
+              python -m pip install --upgrade pip
+              python -m pip install "$(Agent.BuildDirectory)/toolkit"
+              devsecops-toolkit --version
+            displayName: Install CLI from toolkit checkout
+
+          - ${{ if eq(parameters.installBaseScanners, true) }}:
+              - script: |
+                  set -euo pipefail
+                  # Reproducible baseline — pin and review before bumping.
+                  curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.21.2/gitleaks_8.21.2_linux_x64.tar.gz \
+                    | tar -xz -C /usr/local/bin gitleaks
+                  python -m pip install "bandit==1.7.10"
+                  chmod +x /usr/local/bin/gitleaks
+                  gitleaks version
+                  bandit --version
+                  echo "Baseline installed: gitleaks, bandit"
+                  echo "Not installed by this template: semgrep, checkov, hadolint, trivy, pip-audit, npm, dotnet SDK extras"
+                  echo "NuGet audit needs packages.lock.json or project.assets.json (consumer must restore beforehand)"
+                  echo "npm audit needs a compatible lockfile (toolkit never runs npm install)"
+                displayName: Install baseline scanners (Linux)
+
+          - script: |
+              set -euo pipefail
+              APP_PATH="$(Agent.BuildDirectory)/apps/${{ target.id }}"
+              OUT_PATH="$(Build.ArtifactStagingDirectory)/${{ target.id }}"
+              mkdir -p "$OUT_PATH"
+
+              if [ ! -d "$APP_PATH" ]; then
+                echo "Application checkout missing: $APP_PATH" >&2
+                exit 2
+              fi
+
+              POLICY_ARGS=()
+              if [ -n "${POLICY_REL}" ]; then
+                POLICY="$(Agent.BuildDirectory)/pipeline/${POLICY_REL}"
+                if [ ! -f "$POLICY" ]; then
+                  echo "Policy file missing: $POLICY" >&2
+                  exit 2
+                fi
+                POLICY_ARGS=(--policy "$POLICY")
+                echo "Policy path: $POLICY"
+              else
+                echo "Policy: CLI built-in default"
+              fi
+
+              KEEP_ARGS=()
+              if [ "${KEEP_SCANNER_OUTPUTS}" = "True" ] || [ "${KEEP_SCANNER_OUTPUTS}" = "true" ]; then
+                KEEP_ARGS=(--keep-scanner-outputs)
+              fi
+
+              PROJECT_ID="${PROJECT_ID_OVERRIDE:-${{ target.id }}}"
+              BRANCH_ARGS=()
+              if [ -n "${BRANCH_OVERRIDE}" ]; then
+                BRANCH_ARGS=(--branch "${BRANCH_OVERRIDE}")
+              fi
+
+              echo "Application path: $APP_PATH"
+              echo "Output path:      $OUT_PATH"
+              echo "Project id:       $PROJECT_ID"
+
+              # Capture scan exit separately so publish can still run.
+              set +e
+              devsecops-toolkit doctor
+              devsecops-toolkit detect --path "$APP_PATH"
+              devsecops-toolkit scan \
+                --path "$APP_PATH" \
+                --output "$OUT_PATH" \
+                --project-id "$PROJECT_ID" \
+                --repository "${{ target.repository }}" \
+                "${BRANCH_ARGS[@]}" \
+                "${POLICY_ARGS[@]}" \
+                "${KEEP_ARGS[@]}"
+              SCAN_EXIT=$?
+              set -e
+              echo "##vso[task.setvariable variable=scanExitCode]$SCAN_EXIT"
+              echo "Scan exit code: $SCAN_EXIT"
+              exit "$SCAN_EXIT"
+            displayName: Detect and scan application only
+            env:
+              POLICY_REL: ${{ parameters.policyPath }}
+              KEEP_SCANNER_OUTPUTS: ${{ parameters.keepScannerOutputs }}
+              PROJECT_ID_OVERRIDE: ${{ target.projectId }}
+              BRANCH_OVERRIDE: ${{ target.branch }}
+
+          - script: |
+              set -euo pipefail
+              OUT_PATH="$(Build.ArtifactStagingDirectory)/${{ target.id }}"
+              PUBLISH_PATH="$(Build.ArtifactStagingDirectory)/publish-${{ target.id }}"
+              SUMMARY="$OUT_PATH/summary.md"
+              REPORT="$OUT_PATH/report.json"
+              DASHBOARD="$OUT_PATH/dashboard.html"
+              mkdir -p "$PUBLISH_PATH"
+              if [ -f "$SUMMARY" ] && [ -f "$REPORT" ]; then
+                cp "$REPORT" "$PUBLISH_PATH/report.json"
+                cp "$SUMMARY" "$PUBLISH_PATH/summary.md"
+                if [ -f "$DASHBOARD" ]; then
+                  cp "$DASHBOARD" "$PUBLISH_PATH/dashboard.html"
+                fi
+                echo "##vso[task.setvariable variable=reportsReady]true"
+                echo "##vso[task.setvariable variable=publishPath]$PUBLISH_PATH"
+                echo "## Security summary — ${{ target.id }}"
+                cat "$SUMMARY"
+                echo "##vso[task.uploadsummary]$SUMMARY"
+                echo "Publishable artifacts: report.json, summary.md, dashboard.html"
+                echo "diagnostics/ (if present under OUT_PATH) are not copied to the published artifact"
+                echo "scanExitCode=$(scanExitCode) — policy/scan decision is independent from publish success"
+              else
+                echo "##vso[task.setvariable variable=reportsReady]false"
+                echo "summary.md/report.json were not produced — original scan failure is preserved"
+              fi
+            displayName: Stage publishable reports only
+            condition: always()
+
+          - ${{ if eq(parameters.syncDefectDojo, true) }}:
+              - script: |
+                  set -euo pipefail
+                  if [ -z "${DEFECTDOJO_API_TOKEN:-}" ]; then
+                    echo "DEFECTDOJO_API_TOKEN is required when syncDefectDojo=true" >&2
+                    exit 2
+                  fi
+                  CONFIG="$(Agent.BuildDirectory)/pipeline/${DOJO_CONFIG_REL}"
+                  if [ ! -f "$CONFIG" ]; then
+                    echo "DefectDojo config missing: $CONFIG" >&2
+                    exit 2
+                  fi
+                  OUT_PATH="$(Build.ArtifactStagingDirectory)/${{ target.id }}"
+                  PUBLISH_PATH="$(Build.ArtifactStagingDirectory)/publish-${{ target.id }}"
+                  set +e
+                  devsecops-toolkit defectdojo sync \
+                    --report "$OUT_PATH/report.json" \
+                    --config "$CONFIG" \
+                    --export-output "$OUT_PATH/dojo-generic.json"
+                  SYNC_EXIT=$?
+                  set -e
+                  echo "##vso[task.setvariable variable=dojoSyncExitCode]$SYNC_EXIT"
+                  echo "DefectDojo sync exit code: $SYNC_EXIT (scan decision remains scanExitCode=$(scanExitCode))"
+                  # Sync failure is visible but does not erase scan reports already staged.
+                  exit "$SYNC_EXIT"
+                displayName: Sync findings to DefectDojo
+                condition: and(always(), eq(variables['reportsReady'], 'true'))
+                env:
+                  DOJO_CONFIG_REL: ${{ coalesce(target.dojoConfigPath, parameters.dojoConfigPath) }}
+                  DEFECTDOJO_API_TOKEN: $(DEFECTDOJO_API_TOKEN)
+
+          - task: PublishPipelineArtifact@1
+            displayName: Publish reports for ${{ target.id }}
+            condition: and(always(), eq(variables['reportsReady'], 'true'))
+            inputs:
+              targetPath: $(publishPath)
+              artifactName: security-reports-${{ target.id }}

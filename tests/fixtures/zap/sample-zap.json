@@ -1,0 +1,32 @@
+{
+  "site": [
+    {
+      "@name": "https://orders-api.example.local",
+      "alerts": [
+        {
+          "pluginid": "10020",
+          "alertRef": "10020",
+          "alert": "Missing Anti-clickjacking Header",
+          "name": "Missing Anti-clickjacking Header",
+          "riskcode": "2",
+          "riskdesc": "Medium (High)",
+          "confidence": "2",
+          "desc": "The response does not include anti-clickjacking headers.",
+          "solution": "Ensure X-Frame-Options or CSP frame-ancestors is set.",
+          "instances": [
+            {
+              "uri": "https://orders-api.example.local/login",
+              "method": "GET",
+              "evidence": "content-type: text/html"
+            },
+            {
+              "uri": "https://orders-api.example.local/home",
+              "method": "GET",
+              "evidence": "content-type: text/html"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
