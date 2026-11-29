@@ -53,14 +53,29 @@ jobs:
 
       - name: Install from wheel and smoke CLI
         run: |
+          set -euo pipefail
           pip install dist/*.whl
           python -c "from devsecops_toolkit.reports import write_reports; from importlib.resources import files; assert files('devsecops_toolkit.policy').joinpath('default_policy.yml').is_file()"
           devsecops-toolkit --version
           devsecops-toolkit doctor
           devsecops-toolkit detect --path examples/sample-targets/dotnet-angular
           OUT="$(mktemp -d)"
-          devsecops-toolkit scan --path examples/sample-targets/dotnet-angular --output "$OUT" --project-id sample-dotnet-angular --branch main
+          # Packaging smoke verifies the wheel can run and emit artifacts even when
+          # optional scanners are missing or return operational errors (exit 2).
+          set +e
+          devsecops-toolkit scan \
+            --path examples/sample-targets/dotnet-angular \
+            --output "$OUT" \
+            --project-id sample-dotnet-angular \
+            --branch main
+          SCAN_EXIT=$?
+          set -e
+          echo "scan_exit=${SCAN_EXIT}"
           test -f "$OUT/report.json"
           test -f "$OUT/summary.md"
           test -f "$OUT/dashboard.html"
           python -c "from importlib.resources import files; assert files('devsecops_toolkit.reports').joinpath('templates/dashboard.html').is_file()"
+          case "${SCAN_EXIT}" in
+            0|1|2) ;;
+            *) echo "unexpected scan exit: ${SCAN_EXIT}" >&2; exit 1 ;;
+          esac
