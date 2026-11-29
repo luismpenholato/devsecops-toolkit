@@ -1,0 +1,15 @@
+version: 1
+mode: report
+categories:
+  - code
+  - dependencies
+  - secrets
+  - dockerfile
+  - infrastructure
+  - image
+  - runtime
+block_severity: high
+required_scanners: []
+scanner_timeout_seconds: 300
+allow_incomplete_required: false
+exceptions: []

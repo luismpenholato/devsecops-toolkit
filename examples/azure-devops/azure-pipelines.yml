@@ -1,0 +1,107 @@
+# Central consumer example — fictional repository names only.
+# Pin toolkit and each application revision independently via `ref`.
+# Replace OWNER, service connection, and repository names before use.
+# No secrets or tokens belong in this file.
+
+trigger: none
+pr: none
+
+resources:
+  repositories:
+    - repository: toolkit
+      type: github
+      name: OWNER/devsecops-toolkit
+      ref: refs/tags/v0.2.0
+      endpoint: YOUR_GITHUB_SERVICE_CONNECTION
+
+    - repository: ordersApi
+      type: git
+      name: ExampleProject/orders-api
+      ref: refs/heads/main
+
+    - repository: ordersWeb
+      type: git
+      name: ExampleProject/orders-web
+      ref: refs/heads/release/2026.03
+
+stages:
+  - stage: SecurityScan
+    displayName: Security scan (multi-repo)
+    jobs:
+      - template: azure-pipelines/templates/scan-repositories.yml@toolkit
+        parameters:
+          toolkitRepository: toolkit
+          # Optional central policy from this pipeline repo:
+          # policyPath: policies/security-report.yml
+          # Optional DefectDojo sync (token must be a secret variable DEFECTDOJO_API_TOKEN):
+          # syncDefectDojo: true
+          # dojoConfigPath: policies/dojo-orders.yml
+          installBaseScanners: true
+          targets:
+            - id: orders_api
+              repository: ordersApi
+              projectId: orders-api
+              branch: main
+            - id: orders_web
+              repository: ordersWeb
+              projectId: orders-web
+              branch: release/2026.03
+
+  - stage: AggregateDashboard
+    displayName: Aggregate dashboard
+    dependsOn: SecurityScan
+    condition: always()
+    jobs:
+      - job: aggregate
+        displayName: Build aggregated panel
+        pool:
+          vmImage: ubuntu-latest
+        steps:
+          - checkout: toolkit
+            path: toolkit
+            fetchDepth: 1
+
+          - task: UsePythonVersion@0
+            inputs:
+              versionSpec: "3.12"
+
+          - script: |
+              set -euo pipefail
+              python -m pip install "$(Agent.BuildDirectory)/toolkit"
+              mkdir -p "$(Build.ArtifactStagingDirectory)/history"
+            displayName: Install toolkit
+
+          - task: DownloadPipelineArtifact@2
+            displayName: Download orders-api reports
+            continueOnError: true
+            inputs:
+              artifact: security-reports-orders_api
+              path: $(Build.ArtifactStagingDirectory)/history/orders-api
+
+          - task: DownloadPipelineArtifact@2
+            displayName: Download orders-web reports
+            continueOnError: true
+            inputs:
+              artifact: security-reports-orders_web
+              path: $(Build.ArtifactStagingDirectory)/history/orders-web
+
+          - script: |
+              set -euo pipefail
+              HIST="$(Build.ArtifactStagingDirectory)/history"
+              OUT="$(Build.ArtifactStagingDirectory)/panel"
+              mkdir -p "$OUT"
+              if ! compgen -G "$HIST/*/report.json" > /dev/null; then
+                echo "No report.json artifacts available — aggregate panel skipped"
+                exit 0
+              fi
+              devsecops-toolkit dashboard --input "$HIST" --output "$OUT"
+              echo "##vso[task.setvariable variable=panelReady]true"
+              echo "Open $OUT/dashboard.html after downloading the aggregate-dashboard artifact"
+            displayName: Generate aggregated dashboard
+
+          - task: PublishPipelineArtifact@1
+            displayName: Publish aggregate dashboard
+            condition: and(succeeded(), eq(variables['panelReady'], 'true'))
+            inputs:
+              targetPath: $(Build.ArtifactStagingDirectory)/panel
+              artifactName: aggregate-dashboard
