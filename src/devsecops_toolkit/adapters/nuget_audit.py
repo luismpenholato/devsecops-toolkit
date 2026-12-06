@@ -102,8 +102,6 @@ class NugetAuditAdapter(ScannerAdapter):
                     component_results=component_results,
                 )
 
-            # Non-zero exit is an operational failure for this project (e.g. exit 2),
-            # even when JSON parses with an empty projects array.
             if result.returncode != 0:
                 parsed = expect_json(result.stdout, expect_type=dict)
                 detail = f"exit {result.returncode}"
@@ -235,7 +233,6 @@ class NugetAuditAdapter(ScannerAdapter):
             else:
                 status = RunStatus.ERROR
         elif incomplete and completed:
-            # Partial monorepo coverage must not look fully completed.
             status = RunStatus.ERROR
         else:
             status = status_from_findings(findings)

@@ -152,7 +152,6 @@ class GitleaksAdapter(ScannerAdapter):
                     )
                 )
 
-            # Exit 1 means leaks found — empty or unusable report is an error, not clean.
             if result.returncode == 1 and not findings:
                 return ScannerRun(
                     scanner=self.name,

@@ -1,6 +1,6 @@
 # Dashboard
 
-`scan` writes `dashboard.html` next to `report.json` and `summary.md`. The file is a static artifact: download it and open it in a browser. No Node, no local server, no CDN.
+`scan` writes `dashboard.html`, `report.json`, `report.sarif` and `summary.md`. The dashboard is a static artifact: download it and open it in a browser. No Node, no local server, no CDN.
 
 ## View a single run
 
@@ -23,6 +23,7 @@ devsecops-toolkit dashboard --input ./history --output ./panel
 ## Explore findings and coverage
 
 - Filter by severity, scanner, category, and free-text search
+- Review severity, coverage, suppression, and historical trend charts without a server or CDN
 - Inspect title, rule/advisory, location pairs, package/version, remediation
 - Review incomplete scanners and reasons
 - For the selected run, review findings added, removed, or unchanged since the preceding run on the same project and branch. Comparison requires a known branch, complete coverage in both runs, and matching scanner names, versions, and policy. With only one run, the dashboard has no baseline.

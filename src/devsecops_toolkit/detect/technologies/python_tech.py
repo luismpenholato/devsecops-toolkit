@@ -21,7 +21,6 @@ def detect_python(root: Path, files: list[Path]) -> list[Component]:
         project_dir = marker.parent.resolve()
         if project_dir in seen_dirs:
             continue
-        # Prefer directories that look like Python project roots
         related = [m for m in markers if m.parent.resolve() == project_dir]
         if not related:
             continue
@@ -52,6 +51,10 @@ def detect_python(root: Path, files: list[Path]) -> list[Component]:
                 )
             ],
         }
+        relative_parts = project_dir.relative_to(root).parts
+        if "infra" in {part.lower() for part in relative_parts}:
+            metadata["scope"] = "auxiliary"
+            metadata["scope_reason"] = "Python manifest is under infrastructure support files"
         if not metadata["resolved_versions_available"] and has_pyproject:
             metadata["audit_limitation"] = (
                 "pyproject.toml found without a lockfile or requirements.txt; "

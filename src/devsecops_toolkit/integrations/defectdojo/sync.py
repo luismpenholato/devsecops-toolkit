@@ -206,7 +206,6 @@ def _complete_coverage(report: dict[str, Any]) -> bool:
         return False
     if completed != applicable:
         return False
-    # Double-check run statuses when present
     runs = report.get("runs") or report.get("coverage") or []
     if not runs or sum(r.get("status") in _COMPLETED for r in runs) != completed:
         return False

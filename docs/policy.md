@@ -11,7 +11,7 @@ Load a policy with `devsecops-toolkit scan --path ./app --output ./reports --pol
 | `mode` | `report` (never fail on severity) or `enforce` (fail on threshold / required scanners) |
 | `categories` | Enabled categories: `code`, `dependencies`, `secrets`, `dockerfile`, `infrastructure`, `image`, `runtime` |
 | `block_severity` | Minimum severity that blocks in enforce mode (`critical`, `high`, `medium`, `low`) |
-| `required_scanners` | Scanner names that must complete successfully in enforce mode |
+| `required_scanners` | Scanner names that must complete successfully in enforce mode. Leave empty to require the scanners selected for the detected stack automatically. |
 | `scanner_timeout_seconds` | Per-scanner timeout |
 | `allow_incomplete_required` | If `true`, incomplete required scanners do not fail enforce mode |
 | `exceptions` | Temporary suppressions |
@@ -35,3 +35,5 @@ exceptions:
 ```
 
 See the [report policy](../examples/policies/report.yml) and [enforcement policy](../examples/policies/enforce.yml) for complete examples.
+
+When `mode: enforce` and `required_scanners` is empty, the toolkit derives the required set from detected components. For example, an npm Angular project requires Semgrep, Gitleaks, Trivy, and npm-audit; a Yarn project uses Trivy instead of npm-audit; and a Power BI DAX project requires Gitleaks and the built-in DAX safety checks.

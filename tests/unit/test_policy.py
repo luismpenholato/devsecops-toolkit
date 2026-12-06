@@ -269,3 +269,23 @@ def test_package_exception_suppresses_matching_package_only():
     assert decision.suppressed_findings[0].package == "left-pad"
     assert len(decision.active_findings) == 1
     assert decision.active_findings[0].package == "other-lib"
+
+
+def test_enforce_mode_requires_detected_stack_scanners():
+    policy = Policy(
+        version=1,
+        mode="enforce",
+        categories=["code", "dependencies"],
+        block_severity=Severity.HIGH,
+        required_scanners=[],
+    )
+    runs = [
+        ScannerRun(
+            scanner="semgrep",
+            category=Category.CODE,
+            status=RunStatus.COMPLETED_CLEAN,
+        )
+    ]
+    decision = evaluate_policy(policy, runs, expected_scanners=["semgrep", "npm-audit"])
+    assert decision.exit_code == 1
+    assert "npm-audit" in " ".join(decision.reasons)

@@ -6,15 +6,38 @@
   <title>DevSecOps Toolkit Dashboard</title>
   <style>
     :root {
-      --bg: #f4f6f8;
+      --bg: #f3f6fb;
       --panel: #ffffff;
       --ink: #1f2933;
       --muted: #52606d;
       --line: #d9e2ec;
-      --accent: #0b6e4f;
+      --accent: #2563eb;
+      --accent-dark: #172554;
       --danger: #9b1c1c;
       --warn: #b44d12;
       --info: #243b53;
+      --header-start: #172554;
+      --header-end: #1e40af;
+      --track: #edf2f7;
+      --row-hover: #f8fafc;
+      --row-active: #eef8f3;
+    }
+    :root[data-theme="dark"] {
+      --bg: #0f172a;
+      --panel: #172033;
+      --ink: #e5edf8;
+      --muted: #a9b8cc;
+      --line: #334155;
+      --accent: #60a5fa;
+      --accent-dark: #bfdbfe;
+      --danger: #fca5a5;
+      --warn: #fdba74;
+      --info: #bfdbfe;
+      --header-start: #020617;
+      --header-end: #1d4ed8;
+      --track: #263449;
+      --row-hover: #22304a;
+      --row-active: #173b35;
     }
     * { box-sizing: border-box; }
     body {
@@ -23,16 +46,38 @@
       color: var(--ink);
       background: linear-gradient(180deg, #e8eef5 0%, var(--bg) 220px);
     }
-    header {
-      padding: 1.25rem 1.5rem 0.5rem;
+    :root[data-theme="dark"] body {
+      background: linear-gradient(180deg, #0b1220 0%, var(--bg) 220px);
     }
-    h1 { margin: 0 0 0.25rem; font-size: 1.6rem; }
-    .sub { color: var(--muted); margin: 0; }
+    header {
+      padding: 2rem 1.5rem 2.25rem;
+      color: #fff;
+      background: radial-gradient(circle at 85% 10%, #3b82f6 0, transparent 35%), linear-gradient(135deg, var(--header-start), var(--header-end));
+      position: relative;
+    }
+    h1 { margin: 0 0 0.35rem; font-size: clamp(1.7rem, 3vw, 2.45rem); letter-spacing: -0.04em; }
+    .eyebrow { margin-bottom: 0.55rem; color: #bfdbfe; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.14em; }
+    .sub { color: #dbeafe; margin: 0; max-width: 760px; }
+    .theme-toggle {
+      position: absolute;
+      top: 1.25rem;
+      right: 1.5rem;
+      border: 1px solid rgba(255,255,255,0.35);
+      border-radius: 999px;
+      padding: 0.5rem 0.8rem;
+      color: #fff;
+      background: rgba(15,23,42,0.24);
+      cursor: pointer;
+      font: inherit;
+      font-size: 0.82rem;
+    }
+    .theme-toggle:hover { background: rgba(15,23,42,0.48); }
     .layout { padding: 1rem 1.5rem 2rem; display: grid; gap: 1rem; }
     .controls, .cards, .panel {
       background: var(--panel);
       border: 1px solid var(--line);
-      border-radius: 10px;
+      border-radius: 14px;
+      box-shadow: 0 8px 24px rgba(30, 64, 175, 0.06);
       padding: 1rem;
     }
     .controls { display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
@@ -44,10 +89,10 @@
       border-radius: 8px;
       font: inherit;
       color: var(--ink);
-      background: #fff;
+      background: var(--panel);
     }
     .cards { display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
-    .card strong { display: block; font-size: 1.4rem; }
+    .card strong { display: block; font-size: 1.55rem; color: var(--accent-dark); }
     .card span { color: var(--muted); font-size: 0.85rem; }
     .banner {
       border-left: 4px solid var(--warn);
@@ -62,8 +107,8 @@
     th, td { text-align: left; padding: 0.55rem 0.4rem; border-bottom: 1px solid var(--line); vertical-align: top; }
     th { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.03em; color: var(--muted); }
     tr { cursor: pointer; }
-    tr:hover { background: #f8fafc; }
-    tr.active { background: #eef8f3; }
+    tr:hover { background: var(--row-hover); }
+    tr.active { background: var(--row-active); }
     .sev {
       display: inline-block;
       min-width: 4.5rem;
@@ -78,6 +123,12 @@
     .sev-medium { background: #ffedd5; color: var(--warn); }
     .sev-low, .sev-info { background: #e0f2fe; color: #075985; }
     .sev-unknown { background: #e2e8f0; color: var(--info); }
+    :root[data-theme="dark"] .sev-critical { background: #7f1d1d; color: #fecaca; }
+    :root[data-theme="dark"] .sev-high { background: #7c2d12; color: #fed7aa; }
+    :root[data-theme="dark"] .sev-medium { background: #713f12; color: #fde68a; }
+    :root[data-theme="dark"] .sev-low { background: #075985; color: #bae6fd; }
+    :root[data-theme="dark"] .sev-info { background: #164e63; color: #a5f3fc; }
+    :root[data-theme="dark"] .sev-unknown { background: #334155; color: #cbd5e1; }
     .detail pre, .mono {
       font-family: Consolas, "Courier New", monospace;
       white-space: pre-wrap;
@@ -85,12 +136,22 @@
     }
     .muted { color: var(--muted); }
     .grid-2 { display: grid; gap: 1rem; grid-template-columns: 1.6fr 1fr; }
-    @media (max-width: 960px) { .grid-2 { grid-template-columns: 1fr; } }
+    .charts { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+    .chart { min-height: 180px; }
+    .bars { display: grid; gap: 0.45rem; margin-top: 0.75rem; }
+    .bar-row { display: grid; grid-template-columns: 5rem 1fr 2rem; gap: 0.5rem; align-items: center; font-size: 0.82rem; }
+    .bar-track { height: 0.8rem; background: var(--track); border-radius: 999px; overflow: hidden; }
+    .bar-fill { height: 100%; border-radius: 999px; background: var(--accent); }
+    .bar-critical { background: #b91c1c; } .bar-high { background: #ea580c; }
+    .bar-medium { background: #ca8a04; } .bar-low { background: #0284c7; }
+    @media (max-width: 960px) { .grid-2 { grid-template-columns: 1fr; } .theme-toggle { position: static; margin-top: 1rem; } }
     ul { margin: 0.35rem 0 0; padding-left: 1.1rem; }
   </style>
 </head>
 <body>
   <header>
+    <button id="themeToggle" class="theme-toggle" type="button" aria-label="Alternar tema">🌙 Tema escuro</button>
+    <div class="eyebrow">SECURITY OBSERVABILITY</div>
     <h1>DevSecOps Toolkit Dashboard</h1>
     <p class="sub">Offline static artifact — filters and comparison run entirely in this file.</p>
   </header>
@@ -99,6 +160,11 @@
     <section class="controls" id="controls"></section>
     <div id="incompleteBanner" class="banner"></div>
     <section class="cards" id="cards"></section>
+    <section class="charts">
+      <section class="panel chart"><h2>Risk by severity</h2><div id="severityChart" class="bars"></div></section>
+      <section class="panel chart"><h2>Coverage</h2><div id="coverageChart" class="bars"></div></section>
+      <section class="panel chart"><h2>History</h2><div id="trendChart" class="bars"></div></section>
+    </section>
     <section class="grid-2">
       <section class="panel">
         <h2>Findings</h2>
@@ -136,16 +202,34 @@
       const raw = document.getElementById("dashboard-data").textContent;
       const data = JSON.parse(raw);
       const el = {
+        themeToggle: document.getElementById("themeToggle"),
         controls: document.getElementById("controls"),
         cards: document.getElementById("cards"),
         findingsBody: document.getElementById("findingsBody"),
         detail: document.getElementById("detail"),
         coverage: document.getElementById("coverage"),
         comparison: document.getElementById("comparison"),
+        severityChart: document.getElementById("severityChart"),
+        coverageChart: document.getElementById("coverageChart"),
+        trendChart: document.getElementById("trendChart"),
         banner: document.getElementById("incompleteBanner"),
         search: document.getElementById("search"),
       };
       const state = { projectId: null, branch: null, runId: null, selected: 0 };
+
+      function setTheme(theme) {
+        document.documentElement.setAttribute("data-theme", theme);
+        el.themeToggle.textContent = theme === "dark" ? "☀️ Tema claro" : "🌙 Tema escuro";
+        try { localStorage.setItem("custec-dashboard-theme", theme); } catch (_) {}
+      }
+
+      function initTheme() {
+        let saved = null;
+        try { saved = localStorage.getItem("custec-dashboard-theme"); } catch (_) {}
+        const preferred = saved || (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+        setTheme(preferred);
+        el.themeToggle.onclick = function () { setTheme(document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark"); };
+      }
 
       function esc(value) {
         return String(value == null ? "" : value)
@@ -264,6 +348,7 @@
           card("Incomplete", s.incomplete || 0) +
           card("Critical/High", (sev.critical || 0) + (sev.high || 0)) +
           card("Medium", sev.medium || 0) +
+          card("Suppressed", run.suppressedCount || 0) +
           card("Commit", (run.commit || "n/a").toString().slice(0, 12));
 
         const incomplete = (s.applicable || 0) > 0 && (s.completed || 0) === 0;
@@ -271,6 +356,34 @@
         el.banner.textContent = incomplete
           ? "No applicable checks completed. Absence of findings does not mean the project is clean."
           : "";
+      }
+
+      function renderCharts() {
+        const run = currentRun();
+        const sev = run.severityCounts || {};
+        const rows = ["critical", "high", "medium", "low", "info"].map(function (name) {
+          return { label: name, value: Number(sev[name] || 0), cls: "bar-" + name };
+        });
+        renderBars(el.severityChart, rows);
+        const stats = run.coverageStats || {};
+        renderBars(el.coverageChart, [
+          { label: "completed", value: Number(stats.completed || 0), cls: "bar-low" },
+          { label: "incomplete", value: Number(stats.incomplete || 0), cls: "bar-high" },
+          { label: "n/a", value: Number(stats.notApplicable || stats.not_applicable || 0), cls: "bar-medium" }
+        ]);
+        const trend = (data.trend || []).filter(function (item) {
+          return item.projectId === run.projectId && item.branch === run.branch;
+        }).slice(-6);
+        renderBars(el.trendChart, trend.map(function (item) {
+          return { label: String(item.generatedAt || "run").slice(0, 10), value: item.critical + item.high + item.medium + item.low, cls: "bar-high" };
+        }));
+      }
+
+      function renderBars(target, rows) {
+        const max = Math.max.apply(null, rows.map(function (row) { return row.value; }).concat([1]));
+        target.innerHTML = rows.map(function (row) {
+          return '<div class="bar-row"><span>' + esc(row.label) + '</span><div class="bar-track"><div class="bar-fill ' + esc(row.cls || "") + '" style="width:' + (row.value / max * 100) + '%"></div></div><strong>' + esc(row.value) + '</strong></div>';
+        }).join("");
       }
 
       function card(label, value) {
@@ -374,6 +487,7 @@
         renderFindings();
         renderCoverage();
         renderComparison();
+        renderCharts();
       }
 
       el.search.oninput = renderFindings;
@@ -391,6 +505,7 @@
             + "</td><td>" + esc(run.coverageStats.completed) + "/" + esc(run.coverageStats.applicable)
             + "</td></tr>").join("") + "</tbody></table>";
       }
+      initTheme();
       initDefaults();
       renderAll();
     })();

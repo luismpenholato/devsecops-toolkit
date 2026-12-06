@@ -33,7 +33,6 @@ class Severity(str, Enum):
                 "2": cls.MEDIUM,
                 "3": cls.HIGH,
             }.get(raw, cls.UNKNOWN)
-        # "medium (high)" → severity=medium; parenthetical confidence stays unused here
         token = raw.split("(", 1)[0].strip().split()[0] if raw else ""
         mapping = {
             "critical": cls.CRITICAL,
@@ -118,6 +117,7 @@ class Finding:
     fingerprint: str | None = None
     suppressed: bool = False
     suppression_reason: str | None = None
+    confidence: str | None = None
     extra: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -137,7 +137,6 @@ class ScannerRun:
     duration_ms: int | None = None
     raw_report_path: str | None = None
     component_ids: list[str] = field(default_factory=list)
-    # Additive: per-component outcomes for multi-target adapters (e.g. NuGet monorepo).
     component_results: list[dict[str, Any]] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:

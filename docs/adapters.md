@@ -5,10 +5,11 @@
 | Adapter | Category | Executable | Needs | Network / credentials | Notes |
 | ------- | -------- | ---------- | ----- | --------------------- | ----- |
 | `semgrep` | code | `semgrep` | binary | may download rules (`--config auto`) | Empty or invalid JSON produces an error |
+| `dax-safety` | code | _(built-in)_ | DAX files | no | Detects risky dynamic DAX construction; it does not treat DAX as SQL |
 | `bandit` | code | `bandit` | binary | no | Python trees only |
 | `nuget-audit` | dependencies | `dotnet` | SDK + lockfile or `project.assets.json` | advisory data via configured feeds | Always passes `--no-restore`; never restores |
 | `npm-audit` | dependencies | `npm` | `package-lock.json` | npm registry | Skips yarn/pnpm/bun lockfiles |
-| `pip-audit` | dependencies | `pip-audit` | `requirements*.txt` | PyPI advisories | Reads detected requirements files |
+| `pip-audit` | dependencies | `pip-audit` | `requirements*.txt` | PyPI advisories | Reads detected requirements files; Trivy covers Poetry, Pipenv, uv, PDM, and pyproject-only projects |
 | `trivy-fs` | dependencies | `trivy` | binary | vulnerability DBs | |
 | `gitleaks` | secrets | `gitleaks` | binary | no | A missing findings report produces an error |
 | `hadolint` | dockerfile | `hadolint` | binary | no | |

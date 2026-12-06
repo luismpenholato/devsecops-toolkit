@@ -27,7 +27,6 @@ def should_skip_dir(path: Path) -> bool:
     if name in IGNORE_DIR_NAMES:
         return True
     if name.startswith(".") and name not in {".github", ".gitlab"}:
-        # Skip hidden dirs except common CI folders that may contain IaC.
         if name in {".github", ".gitlab", ".azuredevops"}:
             return False
         return True

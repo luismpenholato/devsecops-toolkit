@@ -3,7 +3,6 @@
 [![CI](https://img.shields.io/github/actions/workflow/status/luismpenholato/devsecops-toolkit/ci.yml?branch=main&label=CI)](https://github.com/luismpenholato/devsecops-toolkit/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org/downloads/)
-[![GitHub Sponsors](https://img.shields.io/github/sponsors/luismpenholato?label=Sponsor&logo=github)](https://github.com/sponsors/luismpenholato)
 
 DevSecOps Toolkit detects supported technologies in a project directory, runs the available security scanners, and reports findings and scan coverage. Use the same CLI for an application, a library, or a monorepo. In CI, scan each target repository after checkout.
 
@@ -30,7 +29,26 @@ devsecops-toolkit detect --path ./examples/sample-targets/dotnet-angular/backend
 devsecops-toolkit scan --path ./examples/sample-targets/dotnet-angular/backend --output ./reports --project-id orders-api --branch main
 ```
 
-Read the coverage section in `reports/summary.md` to see which checks completed. `reports/report.json` contains the findings, scanner statuses, and policy decision. Open `reports/dashboard.html` in a browser to explore this run offline. Exit code `0` means the configured policy passed. Check coverage even when the finding count is zero. See [Exit codes](docs/exit-codes.md).
+Read the coverage section in `reports/summary.md` to see which checks completed. `reports/report.json` contains the findings, scanner statuses, detected profiles, and policy decision. `reports/report.sarif` is available for code-scanning integrations. Open `reports/dashboard.html` in a browser to explore this run offline. Exit code `0` means the configured policy passed. Check coverage even when the finding count is zero. See [Exit codes](docs/exit-codes.md).
+
+## Quick usage
+
+```bash
+# Show installed tools and detected technologies
+devsecops-toolkit doctor
+devsecops-toolkit detect --path ./my-project --json
+
+# Scan: generate JSON, Markdown, SARIF, and dashboard
+devsecops-toolkit scan --path ./my-project --output ./reports --project-id my-project --branch main
+
+# Check which JavaScript dependency audit is expected
+devsecops-toolkit coverage detect-js --path ./my-project --json
+
+# Aggregate multiple reports and open the offline dashboard
+devsecops-toolkit dashboard --input ./history --output ./panel
+```
+
+The toolkit selects applicable scanners from files, versions, lockfiles, and restore metadata. For a temporary exception, use a policy YAML with a justification and expiration date; do not disable the entire scanner.
 
 ## Explore multiple runs
 
@@ -58,7 +76,7 @@ Export works offline. To import or reimport findings into a running instance, co
 | GitHub Actions | Copy the [consumer workflow](examples/github-actions/consumer-scan.yml) into `.github/workflows/` in the application repository. Replace `OWNER` and set `ref` to an existing toolkit tag or commit. The workflow scans the `app/` checkout and uploads the `security-reports` artifact. |
 | Azure Pipelines | Start with the [consumer pipeline](examples/azure-devops/azure-pipelines.yml). Declare the toolkit and target repositories, set their revisions, and authorize the GitHub service connection. The [Azure Pipelines guide](docs/integrations/azure-devops.md) describes the template parameters and artifacts. |
 
-Both examples publish `report.json`, `summary.md`, and `dashboard.html` when generated. Diagnostic files created with `--keep-scanner-outputs` stay outside the published artifact.
+Both examples publish `report.json`, `report.sarif`, `summary.md`, and `dashboard.html` when generated. Diagnostic files created with `--keep-scanner-outputs` stay outside the published artifact.
 
 ## Reference
 

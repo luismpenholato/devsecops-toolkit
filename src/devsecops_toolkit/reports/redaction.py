@@ -6,8 +6,6 @@ from typing import Any
 
 REDACTED = "[REDACTED]"
 
-# Dict keys whose *values* are treated as secrets. Exact normalized names only —
-# do not match rule identifiers like "secret-detection-rule".
 _SENSITIVE_KEY_NAMES = {
     "password",
     "passwd",
@@ -37,12 +35,10 @@ _SENSITIVE_KEY_SUFFIXES = (
     "clientsecret",
 )
 
-# Assignment forms require a real ':' or '=' so identifiers like secret-detection-rule stay intact.
 _ASSIGNMENT_PATTERN = re.compile(
     r"(?i)\b(password|passwd|secret|token|api[_-]?key|access[_-]?key)\b\s*[:=]\s*"
     r"(?:'([^']*)'|\"([^\"]*)\"|([^\s,;]+))"
 )
-# Also catch "password VALUE" / "Found password VALUE" without an operator.
 _LOOSE_PASSWORD_PATTERN = re.compile(
     r"(?i)\b(password|passwd)\b\s+(?:'([^']*)'|\"([^\"]*)\"|([^\s,;]+))"
 )
@@ -62,7 +58,6 @@ def _is_sensitive_key(key: str) -> bool:
     normalized = re.sub(r"[^a-z0-9]", "", key.lower())
     if normalized in _SENSITIVE_KEY_NAMES:
         return True
-    # fooPassword / apiToken — not bare words embedded in rule ids
     return any(normalized.endswith(suffix) for suffix in _SENSITIVE_KEY_SUFFIXES)
 
 
