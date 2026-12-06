@@ -22,13 +22,22 @@ class PipAuditAdapter(ScannerAdapter):
     executable = "pip-audit"
 
     def is_applicable(self, ctx: AdapterContext) -> bool:
-        return any(c.technology == "python" for c in ctx.components)
+        return any(
+            c.technology == "python"
+            and c.metadata.get("scope") != "auxiliary"
+            and c.metadata.get("requirements_files")
+            for c in ctx.components
+        )
 
     def run(self, ctx: AdapterContext) -> ScannerRun:
         if which(self.executable) is None:
             return missing_tool_run(self.name, self.category, self.executable)
 
-        targets = [c for c in ctx.components if c.technology == "python"]
+        targets = [
+            c for c in ctx.components
+            if c.technology == "python" and c.metadata.get("scope") != "auxiliary"
+            and c.metadata.get("requirements_files")
+        ]
         findings: list[Finding] = []
         messages: list[str] = []
         duration_total = 0
@@ -73,7 +82,6 @@ class PipAuditAdapter(ScannerAdapter):
                         messages.append(f"pip-audit failed for {req} (exit {result.returncode})")
                     continue
                 deps = data if isinstance(data, list) else data.get("dependencies") or data.get("vulns") or []
-                # pip-audit JSON: list of {name,version,vulns:[{id,fix_versions,...}]}
                 if isinstance(data, dict) and "dependencies" in data:
                     deps = data["dependencies"]
                 for dep in deps:

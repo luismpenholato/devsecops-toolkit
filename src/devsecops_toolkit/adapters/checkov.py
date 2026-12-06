@@ -57,7 +57,6 @@ class CheckovAdapter(ScannerAdapter):
 
         data = parse_json_safe(result.stdout)
         if data is None:
-            # checkov may return a list of framework reports
             if result.returncode not in {0, 1}:
                 return ScannerRun(
                     scanner=self.name,

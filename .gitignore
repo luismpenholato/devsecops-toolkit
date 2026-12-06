@@ -34,7 +34,6 @@ htmlcov/
 .DS_Store
 
 # Local scan outputs (repo root only — do not ignore src/devsecops_toolkit/reports/)
-relatorios/
 /reports/
 /demo-output/
 *.sarif

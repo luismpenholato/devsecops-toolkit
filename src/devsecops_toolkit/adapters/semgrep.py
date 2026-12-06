@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 from devsecops_toolkit.adapters.base import AdapterContext, ScannerAdapter
@@ -48,13 +49,41 @@ class SemgrepAdapter(ScannerAdapter):
             self.executable,
             "scan",
             "--config",
-            "auto",
+            os.environ.get("SEMGREP_CI_CONFIG", "auto"),
             "--json",
             "--quiet",
             "--metrics=off",
             "--disable-version-check",
             str(ctx.root),
         ]
+        for pattern in ("*.dax", "*.daxquery", "*.pbix", "*.pbit"):
+            argv[2:2] = ["--exclude", pattern]
+        for directory in (
+            "node_modules",
+            "obj",
+            "bin",
+            "dist",
+            "coverage",
+            ".angular",
+            ".git",
+        ):
+            argv[2:2] = ["--exclude", f"{directory}/**"]
+        for extension in (
+            "*.cs",
+            "*.cshtml",
+            "*.js",
+            "*.jsx",
+            "*.ts",
+            "*.tsx",
+            "*.py",
+            "*.java",
+            "*.go",
+            "*.php",
+            "*.rb",
+            "*.kt",
+            "*.swift",
+        ):
+            argv[2:2] = ["--include", extension]
         result, duration = timed_run(argv, cwd=str(ctx.root), timeout=ctx.timeout_seconds)
         raw_path = write_raw(
             ctx.output_dir,
@@ -156,6 +185,7 @@ class SemgrepAdapter(ScannerAdapter):
                     message=message or None,
                     remediation=fix[:500] if fix else None,
                     fingerprint=fingerprint(self.name, check_id, rel, str(line)),
+                    confidence="medium" if "sql-injection" in check_id.lower() else "high",
                 )
             )
 
@@ -167,5 +197,5 @@ class SemgrepAdapter(ScannerAdapter):
             findings=findings,
             duration_ms=duration,
             raw_report_path=str(raw_path) if raw_path else None,
-            message="rules: semgrep --config auto",
+            message=f"rules: semgrep --config {os.environ.get('SEMGREP_CI_CONFIG', 'auto')}",
         )

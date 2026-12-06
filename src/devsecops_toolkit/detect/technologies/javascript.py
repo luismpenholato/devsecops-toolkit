@@ -11,7 +11,6 @@ def detect_javascript(root: Path, files: list[Path]) -> list[Component]:
     if not package_files:
         return []
 
-    # Prefer workspace roots that own a shared lockfile; avoid duplicate audits.
     lock_owners = _lockfile_owners(root, files)
     components: list[Component] = []
 
@@ -29,6 +28,7 @@ def detect_javascript(root: Path, files: list[Path]) -> list[Component]:
             **(data.get("peerDependencies") or {}),
         }
         framework = _classify_framework(deps, data)
+        framework_version = _framework_version(deps, data)
         package_manager, lockfile = _detect_package_manager(project_dir, root, lock_owners)
 
         evidence = [DetectionEvidence(kind="file", path=rel, detail="package.json")]
@@ -41,6 +41,8 @@ def detect_javascript(root: Path, files: list[Path]) -> list[Component]:
         is_workspace_root = bool(workspaces)
         metadata = {
             "framework": framework,
+            "framework_version": framework_version,
+            "profile": _profile(framework, framework_version),
             "package_manager": package_manager,
             "lockfile": _rel(root, lockfile) if lockfile else None,
             "is_workspace_root": is_workspace_root,
@@ -53,8 +55,6 @@ def detect_javascript(root: Path, files: list[Path]) -> list[Component]:
                 "dependency audit may be skipped or incomplete."
             )
 
-        # Deduplicate: if this package.json shares a lockfile already claimed by a parent
-        # workspace audit unit, mark as nested package (still detected, not double-audited).
         audit_unit = _audit_unit_key(project_dir, root, lockfile)
         metadata["audit_unit"] = audit_unit
         metadata["skip_duplicate_audit"] = False
@@ -94,9 +94,19 @@ def _audit_unit_key(project_dir: Path, root: Path, lockfile: Path | None) -> str
 
 def _lockfile_owners(root: Path, files: list[Path]) -> dict[Path, Path]:
     owners: dict[Path, Path] = {}
-    for f in files:
-        if f.name in {"package-lock.json", "pnpm-lock.yaml", "yarn.lock", "bun.lockb", "npm-shrinkwrap.json"}:
-            owners[f.parent.resolve()] = f
+    priority = {
+        "package-lock.json": 0,
+        "npm-shrinkwrap.json": 1,
+        "pnpm-lock.yaml": 2,
+        "yarn.lock": 3,
+        "bun.lockb": 4,
+    }
+    for f in sorted(files, key=lambda item: (str(item.parent), priority.get(item.name, 99))):
+        if f.name in priority:
+            owner = f.parent.resolve()
+            current = owners.get(owner)
+            if current is None or priority[f.name] < priority[current.name]:
+                owners[owner] = f
     return owners
 
 
@@ -121,7 +131,6 @@ def _detect_package_manager(
             break
         current = current.parent
 
-    # Fallback: local files without walking owners map
     for name, manager in (
         ("package-lock.json", "npm"),
         ("npm-shrinkwrap.json", "npm"),
@@ -147,6 +156,23 @@ def _classify_framework(deps: dict, data: dict) -> str:
     if any("ng " in str(v) or "ng.cmd" in str(v) for v in scripts.values()):
         return "angular"
     return "node"
+
+
+def _framework_version(deps: dict, data: dict) -> str | None:
+    for name in ("@angular/core", "react", "vue", "next", "nuxt"):
+        if name in deps:
+            return str(deps[name])
+    return None
+
+
+def _profile(framework: str, version: str | None) -> str:
+    if framework == "angular":
+        try:
+            major = int(str(version or "").lstrip("^~>= ").split(".", 1)[0])
+        except ValueError:
+            major = None
+        return "angular7" if major == 7 else "angular14" if major == 14 else "angular-modern"
+    return framework
 
 
 def _rel(root: Path, path: Path) -> str:

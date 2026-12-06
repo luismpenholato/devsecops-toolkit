@@ -25,7 +25,7 @@ class BanditAdapter(ScannerAdapter):
     executable = "bandit"
 
     def is_applicable(self, ctx: AdapterContext) -> bool:
-        return any(c.technology == "python" for c in ctx.components)
+        return any(c.technology == "python" and c.metadata.get("scope") != "auxiliary" for c in ctx.components)
 
     def run(self, ctx: AdapterContext) -> ScannerRun:
         if which(self.executable) is None:
@@ -35,7 +35,7 @@ class BanditAdapter(ScannerAdapter):
             {
                 str((ctx.root / c.path).resolve())
                 for c in ctx.components
-                if c.technology == "python"
+                if c.technology == "python" and c.metadata.get("scope") != "auxiliary"
             }
         )
         findings: list[Finding] = []
@@ -123,5 +123,8 @@ class BanditAdapter(ScannerAdapter):
             duration_ms=duration_total,
             raw_report_path=str(raw_path) if raw_path else None,
             message="; ".join(messages) if messages else None,
-            component_ids=[c.id for c in ctx.components if c.technology == "python"],
+            component_ids=[
+                c.id for c in ctx.components
+                if c.technology == "python" and c.metadata.get("scope") != "auxiliary"
+            ],
         )

@@ -23,7 +23,11 @@ class PolicyDecision:
     suppressed_findings: list[Finding]
 
 
-def evaluate_policy(policy: Policy, runs: Iterable[ScannerRun]) -> PolicyDecision:
+def evaluate_policy(
+    policy: Policy,
+    runs: Iterable[ScannerRun],
+    expected_scanners: Iterable[str] | None = None,
+) -> PolicyDecision:
     runs_list = list(runs)
     active: list[Finding] = []
     suppressed: list[Finding] = []
@@ -40,8 +44,12 @@ def evaluate_policy(policy: Policy, runs: Iterable[ScannerRun]) -> PolicyDecisio
                 active.append(finding)
 
     operational_error = any(r.status == RunStatus.ERROR for r in runs_list)
+    required_scanners = list(policy.required_scanners)
+    if policy.mode == "enforce" and not required_scanners and expected_scanners:
+        required_scanners = sorted(set(expected_scanners))
+
     incomplete_required: list[str] = []
-    for required in policy.required_scanners:
+    for required in required_scanners:
         matching = [r for r in runs_list if r.scanner == required]
         if not matching:
             incomplete_required.append(required)
@@ -60,7 +68,6 @@ def evaluate_policy(policy: Policy, runs: Iterable[ScannerRun]) -> PolicyDecisio
         if SEVERITY_RANK.get(f.severity, 0) >= SEVERITY_RANK.get(policy.block_severity, 3)
     ]
 
-    # Exit code precedence: operational/config error (2) > policy fail (1) > ok (0)
     if operational_error:
         reasons.append("one or more scanners failed with an execution error")
         return PolicyDecision(

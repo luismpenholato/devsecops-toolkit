@@ -4,7 +4,6 @@ from pathlib import Path
 
 from devsecops_toolkit.models import Component, DetectionEvidence
 
-# Formats commonly supported by Checkov that we advertise.
 IAC_SUFFIXES = {
     ".tf",
     ".tf.json",
@@ -46,7 +45,6 @@ def detect_iac(root: Path, files: list[Path]) -> list[Component]:
     if not hits:
         return []
 
-    # Group by nearest directory containing multiple IaC files
     by_dir: dict[Path, list[Path]] = {}
     for hit in hits:
         by_dir.setdefault(hit.parent.resolve(), []).append(hit)

@@ -7,8 +7,8 @@ categories:
   - dockerfile
   - infrastructure
 block_severity: high
-required_scanners:
-  - gitleaks
+# Empty means: require the scanners selected for the detected stack.
+required_scanners: []
 scanner_timeout_seconds: 300
 allow_incomplete_required: false
 exceptions:

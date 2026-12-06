@@ -69,8 +69,6 @@ class NpmAuditAdapter(ScannerAdapter):
                 )
                 continue
 
-            argv = [self.executable, "audit", "--json", "--omit=dev"]
-            # Prefer production audit without mutating the tree; --package-lock-only avoids install.
             argv = [self.executable, "audit", "--json", "--package-lock-only"]
             result, duration = timed_run(argv, cwd=str(project_dir), timeout=ctx.timeout_seconds)
             duration_total += duration
@@ -95,7 +93,6 @@ class NpmAuditAdapter(ScannerAdapter):
                 messages.append(f"npm audit JSON root must be an object for {component.path}")
                 continue
 
-            # npm audit v7+ uses "vulnerabilities" map
             vulns = data.get("vulnerabilities")
             if vulns is None and "vulnerabilities" in data:
                 messages.append(f"npm audit 'vulnerabilities' is null for {component.path}")
@@ -136,7 +133,6 @@ class NpmAuditAdapter(ScannerAdapter):
                         )
                     )
             else:
-                # Older npm format
                 advisories = data.get("advisories") or {}
                 for adv in advisories.values():
                     findings.append(
@@ -170,7 +166,7 @@ class NpmAuditAdapter(ScannerAdapter):
             status = RunStatus.NOT_APPLICABLE
         elif not targets and not gaps:
             status = RunStatus.NOT_APPLICABLE
-        elif all("skipped" in m for m in messages) and not findings and targets:
+        elif messages and all("skipped" in m for m in messages) and not findings and targets:
             status = RunStatus.PREREQUISITE_MISSING
         else:
             status = status_from_findings(findings)

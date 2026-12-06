@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from devsecops_toolkit import __version__
+from devsecops_toolkit.detect.profiles import selected_scanners
 from devsecops_toolkit.models import (
     SEVERITY_RANK,
     Component,
@@ -19,6 +20,7 @@ from devsecops_toolkit.models import (
 from devsecops_toolkit.policy.evaluator import PolicyDecision
 from devsecops_toolkit.reports.dashboard import write_dashboard
 from devsecops_toolkit.reports.redaction import markdown_cell, sanitize_data
+from devsecops_toolkit.reports.sarif import write_sarif
 
 SCHEMA_VERSION = "1.2.0"
 
@@ -83,6 +85,7 @@ def write_reports(
         "coverageStats": coverage_stats,
         "coverageLegend": _STATUS_HELP,
         "components": [c.to_dict() for c in components],
+        "profiles": selected_scanners(components),
         "runs": [r.to_dict() for r in runs],
         "findings": [f.to_dict() for f in sorted_findings],
         "suppressedFindings": [f.to_dict() for f in decision.suppressed_findings],
@@ -98,6 +101,7 @@ def write_reports(
 
     summary = _render_summary(report, decision, runs, coverage_stats)
     (output_dir / "summary.md").write_text(summary, encoding="utf-8")
+    write_sarif(report, output_dir / "report.sarif")
 
     if write_html:
         write_dashboard(reports=[report], output_dir=output_dir, filename="dashboard.html")
@@ -195,7 +199,6 @@ def _group_findings(findings: Sequence[Finding]) -> list[dict]:
                 "remediation": next((i.remediation for i in items if i.remediation), None),
                 "count": len(items),
                 "occurrences": occurrences,
-                # Kept for backward-compatible readers; dashboard prefers occurrences.
                 "paths": [o["path"] for o in occurrences if o["path"]],
                 "lines": [o["line"] for o in occurrences if o["line"] is not None],
             }

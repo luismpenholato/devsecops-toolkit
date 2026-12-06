@@ -74,7 +74,6 @@ class TrivyFsAdapter(ScannerAdapter):
             )
 
         assert isinstance(parsed.data, dict)
-        # Trivy may omit Results when empty; null is invalid.
         if "Results" in parsed.data and parsed.data["Results"] is None:
             return ScannerRun(
                 scanner=self.name,

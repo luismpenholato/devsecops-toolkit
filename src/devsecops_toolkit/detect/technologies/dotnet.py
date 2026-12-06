@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 from devsecops_toolkit.models import Component, DetectionEvidence
@@ -20,6 +21,9 @@ def detect_dotnet(root: Path, files: list[Path]) -> list[Component]:
             "has_project_assets": False,
             "resolved_versions_available": False,
         }
+        target_framework = _target_framework(csproj)
+        metadata["target_framework"] = target_framework
+        metadata["profile"] = "dotnet21" if target_framework == "netcoreapp2.1" else "dotnet-modern"
 
         packages_props = _find_up(project_dir, root, "Directory.Packages.props")
         if packages_props:
@@ -98,6 +102,15 @@ def _find_up(start: Path, root: Path, filename: str) -> Path | None:
         if current == root or current.parent == current:
             return None
         current = current.parent
+
+
+def _target_framework(path: Path) -> str | None:
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    match = re.search(r"<TargetFramework(?:s)?[^>]*>\s*([^<;]+)", text, re.IGNORECASE)
+    return match.group(1).strip() if match else None
 
 
 def _rel(root: Path, path: Path) -> str:

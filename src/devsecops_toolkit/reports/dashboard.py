@@ -70,6 +70,7 @@ def build_dashboard_payload(reports: list[dict[str, Any]]) -> dict[str, Any]:
         commit = target.get("commit") or "n/a"
         run_id = f"{project_id}|{branch}|{commit}|{sanitized.get('generatedAt') or index}"
         severity_counts = _severity_counts(findings)
+        suppressed = sanitized.get("suppressedFindings") or []
         runs.append(
             {
                 "id": run_id,
@@ -84,6 +85,8 @@ def build_dashboard_payload(reports: list[dict[str, Any]]) -> dict[str, Any]:
                 "severityCounts": severity_counts,
                 "scopePolicy": {k: v for k, v in (sanitized.get("policy") or {}).items() if k != "source_path"},
                 "findings": [_normalize_finding(f) for f in findings],
+                "suppressedCount": len(suppressed),
+                "profiles": sanitized.get("profiles") or {},
                 "groupedFindings": grouped,
                 "coverage": coverage,
                 "incomplete": _incomplete(coverage),
@@ -99,6 +102,7 @@ def build_dashboard_payload(reports: list[dict[str, Any]]) -> dict[str, Any]:
         "projects": projects,
         "runs": runs,
         "comparisons": _build_comparisons(runs),
+        "trend": _build_trend(runs),
     }
 
 
@@ -108,7 +112,6 @@ def render_dashboard_html(payload: dict[str, Any]) -> str:
         .joinpath("templates/dashboard.html")
         .read_text(encoding="utf-8")
     )
-    # Embed as JSON text node replacement — values already sanitized; still escape </script>.
     encoded = json.dumps(payload, ensure_ascii=False).replace("<", "\\u003c")
     if _DATA_MARKER not in template:
         raise RuntimeError("dashboard template missing data marker")
@@ -150,6 +153,7 @@ def _normalize_finding(finding: dict) -> dict:
         "message": finding.get("message"),
         "remediation": finding.get("remediation"),
         "fingerprint": finding.get("fingerprint"),
+        "confidence": finding.get("confidence"),
         "occurrences": occurrences,
         "sources": finding.get("sources") or ([finding.get("tool")] if finding.get("tool") else []),
     }
@@ -209,6 +213,22 @@ def _fallback_id(finding: dict) -> str:
         str(finding.get(k) or "")
         for k in ("ruleId", "package", "path", "line", "component", "tool")
     )
+
+
+def _build_trend(runs: list[dict]) -> list[dict]:
+    return [
+        {
+            "projectId": run["projectId"],
+            "branch": run["branch"],
+            "generatedAt": run.get("generatedAt"),
+            "critical": run["severityCounts"].get("critical", 0),
+            "high": run["severityCounts"].get("high", 0),
+            "medium": run["severityCounts"].get("medium", 0),
+            "low": run["severityCounts"].get("low", 0),
+            "suppressed": run.get("suppressedCount", 0),
+        }
+        for run in sorted(runs, key=lambda item: item.get("generatedAt") or "")
+    ]
 
 
 def html_escape(value: Any) -> str:
